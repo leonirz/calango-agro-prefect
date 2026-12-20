@@ -1,0 +1,14 @@
+FROM prefecthq/prefect:3.7.6-python3.12
+
+WORKDIR /opt/prefect
+
+# Install pinned dependencies to avoid Prefect 3.7.6 conflicts
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy flows, portfolio CSV, and deployment script into the worker image
+COPY flows/ ./flows/
+COPY carteira.csv ./carteira.csv
+COPY deploy.py ./deploy.py
+
+CMD ["prefect", "worker", "start", "--pool", "calango-pool"]

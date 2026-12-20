@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: prefect
+      POSTGRES_PASSWORD: prefect_password
+      POSTGRES_DB: prefect
+    volumes:
+      - prefect-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prefect"]
+      interval: 5s
+      retries: 5
+    restart: unless-stopped
+
+  prefect-server:
+    image: prefecthq/prefect:3.7.6-python3.12
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:prefect_password@postgres:5432/prefect
+    ports:
+      - "4200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  prefect-init:
+    image: prefecthq/prefect:3.7.6-python3.12
+    environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
+    command: >
+      sh -c "prefect work-pool inspect calango-pool || prefect work-pool create calango-pool --type process"
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+    restart: "no"
+
+  prefect-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: prefect worker start --pool calango-pool
+    environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
+      DATA_DIR: ${DATA_DIR:-/data}
+      CARTEIRA_PATH: /opt/prefect/carteira.csv
+      SECRET_BLOCK_NAME: ${SECRET_BLOCK_NAME:-openweather-api-key}
+    volumes:
+      - ./data:${DATA_DIR:-/data}
+    depends_on:
+      prefect-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  prefect-db:

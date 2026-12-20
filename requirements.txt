@@ -1,0 +1,5 @@
+prefect==3.7.6
+fastapi==0.139.0
+sqlalchemy>=2.0,<2.1
+requests>=2.32
+python-dotenv==1.2.4
